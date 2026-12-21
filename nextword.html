@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5차시 다음 단어 고르기</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .story{font-size:17px;line-height:2.1;background:#fffdf7;border:1px solid #efe6cf;border-radius:10px;padding:18px 22px}
+  .story .blank{display:inline-block;min-width:70px;text-align:center;border-bottom:2px solid var(--accent);color:var(--accent);font-weight:700;padding:0 6px}
+  .story .blank.empty{color:#aab3bf}
+  .story .blank.active{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+  .story select{font-size:16px;padding:2px 6px;border-color:var(--accent);color:var(--accent);font-weight:700}
+  .wordlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .wordlist span{background:#eef1f5;border-radius:6px;padding:2px 10px;font-size:14px}
+  .dist{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media (max-width:900px){.dist{grid-template-columns:1fr}}
+  .dist h3 .pill{margin-left:6px}
+  .gen-layout{display:grid;grid-template-columns:1.3fr 1fr;gap:20px}
+  @media (max-width:900px){.gen-layout{grid-template-columns:1fr}}
+  .history li{margin-bottom:8px;font-size:14px;line-height:1.7}
+  .history b{color:var(--warn)}
+  .ctrl{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center}
+  input[type=range]{width:100%}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:none;background:#fff;padding:6px 12px;font-family:inherit;font-size:14px;cursor:pointer}
+  .seg button.on{background:var(--accent);color:#fff}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="home" href="index.html">인공지능의 이해 · 웹 실습</a>
+  <span class="crumb">› 5차시 다음 단어 고르기</span>
+  <span class="date" data-date></span>
+</header>
+<main id="app">
+  <h1>다음 단어 고르기: 우리가 고른 단어로 AI 만들기</h1>
+  <p class="lead">교재 p.40~41의 글을 완성하고, 모두의 선택을 모아 "다음 단어 확률"을 만들어 봅니다.</p>
+
+  <div class="tabs">
+    <button data-tab="submit" class="on">① 내 선택 제출</button>
+    <button data-tab="dist">② 우리 반 분포</button>
+    <button data-tab="gen">③ 우리 반이 만든 AI</button>
+  </div>
+
+  <!-- ① 제출 -->
+  <section data-panel="submit">
+    <div class="grid2">
+      <div class="card">
+        <h2>교재에 적은 단어를 골라 주세요</h2>
+        <div class="story" id="submitStory"></div>
+        <div class="wordlist" id="wordlist"></div>
+      </div>
+      <div class="card">
+        <h2>제출하기</h2>
+        <p class="small muted">닉네임만 저장됩니다. 실명을 쓰지 않아도 됩니다.</p>
+        <div class="row" style="margin-bottom:12px">
+          <input type="text" id="nickname" placeholder="닉네임 (예: 3모둠 김쌤)" maxlength="20" style="flex:1">
+        </div>
+        <button class="btn primary" id="submitBtn">제출</button>
+        <p id="submitMsg" class="small" style="margin-top:12px"></p>
+        <div class="note small" style="margin-top:16px">
+          교재 질문: 선생님께서 ①~⑥의 단어를 각각 선택하신 이유는 무엇인가요?<br>
+          제출 후 <b>② 우리 반 분포</b>에서 다른 선생님들의 선택과 비교해 보세요.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 분포 -->
+  <section data-panel="dist" class="hidden">
+    <div class="row" style="margin-bottom:14px">
+      <span id="distCount" class="pill">제출 0명</span>
+      <button class="btn" id="refreshBtn">새로고침</button>
+      <label class="small muted"><input type="checkbox" id="autoRefresh" checked> 10초마다 자동 새로고침</label>
+    </div>
+    <div class="dist" id="distBox"></div>
+    <div class="note" style="margin-top:18px">
+      <b>생각해 보기</b> · 모두 같은 단어를 고른 빈칸과, 선택이 갈린 빈칸은 어디인가요? 왜 그럴까요?<br>
+      이 분포가 바로 "앞의 맥락 다음에 어떤 단어가 올 확률"입니다. ③에서 이 확률로 글을 만들어 봅니다.
+    </div>
+  </section>
+
+  <!-- ③ 생성 -->
+  <section data-panel="gen" class="hidden">
+    <div class="gen-layout">
+      <div class="card">
+        <h2>생성된 글</h2>
+        <div class="story" id="genStory"></div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn primary" id="genAllBtn">글 생성하기</button>
+          <button class="btn" id="genStepBtn">한 단어씩 생성</button>
+          <button class="btn" id="genResetBtn">비우기</button>
+        </div>
+        <h3 style="margin-top:20px" id="candTitle">다음 단어 후보와 확률</h3>
+        <div id="candBox" class="small muted">"한 단어씩 생성"을 누르면 빈칸마다 후보 단어의 확률이 나타납니다.</div>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom:16px">
+          <h3>설정</h3>
+          <div class="ctrl">
+            <span class="small">학습 데이터</span>
+            <div class="seg" id="srcSeg">
+              <button data-src="class" class="on">우리 반 (<span id="srcN">0</span>명)</button>
+              <button data-src="preset">기본 예시</button>
+            </div>
+            <span class="small">맥락 반영</span>
+            <label class="small"><input type="checkbox" id="useContext" checked> 바로 앞 빈칸의 단어를 고려하기</label>
+            <span class="small">온도 <b id="tempVal">1.0</b></span>
+            <input type="range" id="temp" min="0.1" max="2.5" step="0.1" value="1">
+          </div>
+          <p class="small muted" style="margin:10px 0 0">온도가 낮으면 가장 많이 고른 단어만, 높으면 드물게 고른 단어도 자주 나옵니다.</p>
+        </div>
+        <div class="card">
+          <h3>지금까지 생성한 글</h3>
+          <ol class="history" id="history"></ol>
+          <p class="small muted" id="historyEmpty">아직 없습니다. 여러 번 생성해서 비교해 보세요.</p>
+        </div>
+      </div>
+    </div>
+    <div class="note" style="margin-top:18px">
+      <b>교재 질문</b> · 생성형 인공지능은 어떻게 그럴듯한 답변을 생성할까요? 응답이 매번 동일하지 않은 이유는 무엇일까요?<br>
+      <span class="small">"기본 예시" 확률은 실제 언어 모델의 값이 아니라 교육용으로 정한 값입니다. "우리 반" 확률은 제출된 선택을 센 값입니다.</span>
+    </div>
+  </section>
+</main>
+<footer class="foot">KERIS 지식역량 기초 A · 모듈1 인공지능의 이해 · 교재 p.39~41</footer>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+const WORDS = ['교문','현관문','학교','집','숙제','공책','도시락','준비물','필통','스마트폰','축구공','지우개','간식','자','물감','수학','체육','미술','운동장','의자','일기장'];
+const PARTS = [
+  '오늘 아침, 나는 평소보다 조금 늦게 잠에서 깨어 서둘러 ', 0, '을/를 나섰다. 학교로 가는 길에 문득 가방 안을 확인해 보니, 아차! 어제 꼼꼼히 챙겨둔 ',
+  1, '을/를 집에 두고 온 것이 생각났다. 다시 돌아갈 시간은 없어서, 걱정 가득한 표정으로 교실에 들어섰는데, 짝꿍인 민수가 나를 보고 환하게 웃으며 가방에서 ',
+  2, '을/를 꺼내 건넸다. "너 이거 필요하지?" 민수의 따뜻한 마음 덕분에, 나는 안심하고 ', 3,
+  ' 수업에 집중할 수 있었다. 쉬는 시간, 우리는 복도 끝에 있는 ', 4,
+  '에 모여 앉아 오늘 있었던 재미있는 일들을 이야기하며 웃음꽃을 피웠다. 하루를 마치고 잠에 들기 전, 나는 오늘 하루를 잊지 않기 위해 내 ',
+  5, '에 일기를 남겼다. 즐거운 하루였다.'
+];
+const NUM = ['①','②','③','④','⑤','⑥'];
+
+// 교육용 기본 예시 가중치(합이 1이 아니어도 됨). 목록에 없는 단어는 아주 작은 값(SMOOTH)을 받는다.
+const PRESET = [
+  { 집: 60, 현관문: 25, 교문: 6, 학교: 4 },
+  { 준비물: 30, 숙제: 22, 도시락: 12, 필통: 10, 공책: 9, 물감: 8, 지우개: 3, 자: 3, 일기장: 3 },
+  { 준비물: 20, 필통: 12, 지우개: 12, 공책: 10, 물감: 10, 도시락: 8, 간식: 8, 자: 8, 숙제: 6 },
+  { 수학: 35, 미술: 30, 체육: 25 },
+  { 의자: 45, 운동장: 30, 교문: 5, 학교: 5 },
+  { 일기장: 85, 공책: 10, 스마트폰: 5 }
+];
+// 바로 앞 빈칸의 단어에 따라 가중치를 높여 주는 "맥락" 규칙(기본 예시용)
+const PRESET_CTX = {
+  2: { 준비물: { 준비물: 60 }, 숙제: { 공책: 40, 숙제: 30 }, 도시락: { 도시락: 50, 간식: 40 }, 필통: { 필통: 45, 지우개: 25 },
+       공책: { 공책: 50 }, 물감: { 물감: 70 }, 지우개: { 지우개: 60 }, 자: { 자: 60 }, 일기장: { 공책: 40 } },
+  3: { 물감: { 미술: 85 }, 자: { 수학: 70 }, 축구공: { 체육: 85 }, 지우개: { 수학: 45, 미술: 35 }, 필통: { 수학: 45 }, 공책: { 수학: 50 } }
+};
+const SMOOTH = 0.15;
+
+let rows = [];          // 제출된 선택들
+let src = 'class';
+let gen = [null,null,null,null,null,null];
+let history = [];
+
+function storyHTML(fill, opts = {}) {
+  return PARTS.map(p => {
+    if (typeof p === 'string') return esc(p);
+    if (opts.select) {
+      return `<select data-i="${p}"><option value="">${NUM[p]} 선택</option>${WORDS.map(w => `<option>${w}</option>`).join('')}</select>`;
+    }
+    const w = fill[p];
+    const cls = 'blank' + (w ? '' : ' empty') + (opts.active === p ? ' active' : '');
+    return `<span class="${cls}">${w ? esc(w) : NUM[p]}</span>`;
+  }).join('');
+}
+
+// ---------- ① 제출 ----------
+document.getElementById('submitStory').innerHTML = storyHTML([], { select: true });
+document.getElementById('wordlist').innerHTML = '<span class="muted" style="background:none;padding:0">단어 목록:</span>' + WORDS.map(w => `<span>${w}</span>`).join('');
+document.getElementById('nickname').value = localStorage.getItem('nw_nick') || '';
+
+document.getElementById('submitBtn').addEventListener('click', async () => {
+  const picks = [...document.querySelectorAll('#submitStory select')].map(s => s.value);
+  const msg = document.getElementById('submitMsg');
+  if (picks.some(v => !v)) { msg.textContent = '①~⑥을 모두 골라 주세요.'; msg.style.color = 'var(--warn)'; return; }
+  const nickname = document.getElementById('nickname').value.trim();
+  localStorage.setItem('nw_nick', nickname);
+  if (!apiReady()) { msg.textContent = '저장 서버 주소가 아직 설정되지 않았습니다.'; msg.style.color = 'var(--warn)'; return; }
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true; msg.style.color = ''; msg.textContent = '제출 중...';
+  try {
+    await apiPost({ action: 'submitWords', date: trainingDate(), nickname, words: picks });
+    msg.innerHTML = '<span style="color:var(--ok)">제출했습니다!</span> ② 우리 반 분포에서 결과를 확인해 보세요.';
+    loadRows();
+  } catch (e) {
+    msg.textContent = '제출 실패: ' + e.message; msg.style.color = 'var(--warn)';
+  } finally { btn.disabled = false; }
+});
+
+// ---------- ② 분포 ----------
+async function loadRows() {
+  if (!apiReady()) { renderDist(); return; }
+  try {
+    const data = await apiGet({ action: 'words', date: trainingDate() });
+    rows = data.rows.filter(r => r.words.every(w => WORDS.includes(w)));
+  } catch (e) { toast('불러오기 실패: ' + e.message); }
+  renderDist();
+}
+
+function countsAt(i, filterPrev) {
+  const c = {};
+  rows.forEach(r => {
+    if (filterPrev && r.words[i - 1] !== filterPrev) return;
+    c[r.words[i]] = (c[r.words[i]] || 0) + 1;
+  });
+  return c;
+}
+
+function barsHTML(entries, total, pick, fmt) {
+  return entries.map(([w, v]) => {
+    const pct = total ? v / total * 100 : 0;
+    return `<div class="bar${w === pick ? ' pick' : ''}"><span class="label">${esc(w)}</span><div class="track"><div class="fill" style="width:${pct}%"></div></div><span class="num">${fmt(v, pct)}</span></div>`;
+  }).join('');
+}
+
+function renderDist() {
+  document.getElementById('distCount').textContent = `제출 ${rows.length}명`;
+  document.getElementById('srcN').textContent = rows.length;
+  const box = document.getElementById('distBox');
+  if (!rows.length) {
+    box.innerHTML = `<div class="card muted" style="grid-column:1/-1">${apiReady() ? '아직 제출한 사람이 없습니다.' : '저장 서버 주소가 아직 설정되지 않았습니다.'}</div>`;
+    return;
+  }
+  box.innerHTML = [0,1,2,3,4,5].map(i => {
+    const c = countsAt(i);
+    const entries = Object.entries(c).sort((a, b) => b[1] - a[1]);
+    const kinds = entries.length;
+    const tag = kinds === 1 ? '모두 같은 단어' : `${kinds}가지 단어`;
+    return `<div class="card"><h3>${NUM[i]} <span class="pill">${tag}</span></h3>${barsHTML(entries, rows.length, null, (v, p) => `${v}명`)}</div>`;
+  }).join('');
+}
+
+document.getElementById('refreshBtn').addEventListener('click', loadRows);
+setInterval(() => {
+  const distVisible = !document.querySelector('[data-panel="dist"]').classList.contains('hidden');
+  if (distVisible && document.getElementById('autoRefresh').checked) loadRows();
+}, 10000);
+
+// ---------- ③ 생성 ----------
+function weightsAt(i, prev) {
+  const useCtx = document.getElementById('useContext').checked && i > 0 && prev;
+  const w = {};
+  WORDS.forEach(x => w[x] = SMOOTH);
+  if (src === 'preset') {
+    Object.entries(PRESET[i]).forEach(([k, v]) => w[k] += v);
+    if (useCtx && PRESET_CTX[i] && PRESET_CTX[i][prev]) {
+      Object.entries(PRESET_CTX[i][prev]).forEach(([k, v]) => w[k] += v);
+    }
+  } else {
+    const all = countsAt(i);
+    if (useCtx) {
+      // 앞 단어가 같은 사람들의 선택을 더 크게 반영하고, 그런 사람이 적으면 전체 분포로 보충한다.
+      const cond = countsAt(i, prev);
+      const n = Object.values(cond).reduce((a, b) => a + b, 0);
+      const lam = n / (n + 2);
+      const total = rows.length || 1;
+      WORDS.forEach(x => w[x] += (lam * ((cond[x] || 0) / (n || 1)) + (1 - lam) * ((all[x] || 0) / total)) * 10);
+    } else {
+      const total = rows.length || 1;
+      WORDS.forEach(x => w[x] += (all[x] || 0) / total * 10);
+    }
+  }
+  return w;
+}
+
+function probsAt(i, prev) {
+  const T = parseFloat(document.getElementById('temp').value);
+  const w = weightsAt(i, prev);
+  const adj = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Math.pow(v, 1 / T)]));
+  const sum = Object.values(adj).reduce((a, b) => a + b, 0);
+  return Object.entries(adj).map(([k, v]) => [k, v / sum]).sort((a, b) => b[1] - a[1]);
+}
+
+function sample(probs) {
+  let r = Math.random();
+  for (const [k, p] of probs) { r -= p; if (r <= 0) return k; }
+  return probs[probs.length - 1][0];
+}
+
+function renderGen(active) {
+  document.getElementById('genStory').innerHTML = storyHTML(gen, { active });
+}
+
+function showCandidates(i, probs, pick) {
+  document.getElementById('candTitle').textContent = `${NUM[i]} 다음 단어 후보와 확률` + (i > 0 && document.getElementById('useContext').checked ? ` (앞 단어: ${gen[i - 1]})` : '');
+  const top = probs.slice(0, 8);
+  const rest = probs.slice(8).reduce((a, b) => a + b[1], 0);
+  let html = barsHTML(top, 1, pick, (v) => (v * 100).toFixed(1) + '%');
+  html += `<p class="small muted" style="margin:6px 0 0">나머지 ${probs.length - 8}개 단어의 확률 합: ${(rest * 100).toFixed(1)}%</p>`;
+  document.getElementById('candBox').innerHTML = html;
+}
+
+function nextIndex() { return gen.findIndex(x => x === null); }
+
+function stepOnce() {
+  const i = nextIndex();
+  if (i < 0) return false;
+  const probs = probsAt(i, i > 0 ? gen[i - 1] : null);
+  const pick = sample(probs);
+  gen[i] = pick;
+  showCandidates(i, probs, pick);
+  renderGen(i);
+  if (nextIndex() < 0) pushHistory();
+  return true;
+}
+
+function pushHistory() {
+  history.unshift(gen.slice());
+  history = history.slice(0, 10);
+  document.getElementById('historyEmpty').classList.toggle('hidden', history.length > 0);
+  document.getElementById('history').innerHTML = history.map(h => `<li>${h.map((w, i) => `${NUM[i]} <b>${esc(w)}</b>`).join(' · ')}</li>`).join('');
+}
+
+function checkSource() {
+  if (src === 'class' && rows.length === 0) {
+    toast('아직 우리 반 제출 데이터가 없어 "기본 예시"로 생성합니다.');
+    setSrc('preset');
+  }
+}
+
+document.getElementById('genAllBtn').addEventListener('click', () => {
+  checkSource();
+  gen = [null,null,null,null,null,null];
+  while (stepOnce()) {}
+});
+document.getElementById('genStepBtn').addEventListener('click', () => {
+  checkSource();
+  if (nextIndex() < 0) gen = [null,null,null,null,null,null];
+  stepOnce();
+});
+document.getElementById('genResetBtn').addEventListener('click', () => {
+  gen = [null,null,null,null,null,null]; renderGen();
+  document.getElementById('candBox').innerHTML = '<span class="muted">"한 단어씩 생성"을 누르면 빈칸마다 후보 단어의 확률이 나타납니다.</span>';
+});
+document.getElementById('temp').addEventListener('input', e => document.getElementById('tempVal').textContent = parseFloat(e.target.value).toFixed(1));
+
+function setSrc(s) {
+  src = s;
+  document.querySelectorAll('#srcSeg button').forEach(b => b.classList.toggle('on', b.dataset.src === s));
+}
+document.querySelectorAll('#srcSeg button').forEach(b => b.addEventListener('click', () => setSrc(b.dataset.src)));
+
+const app = document.getElementById('app');
+setupTabs(app);
+app.addEventListener('tabchange', e => { if (e.detail !== 'submit') loadRows(); });
+renderGen();
+loadRows();
+</script>
+</body>
+</html>

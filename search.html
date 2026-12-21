@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3차시 탐색 실험실</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .tree-layout{display:grid;grid-template-columns:1.2fr 1fr;gap:20px}
+  @media (max-width:900px){.tree-layout{grid-template-columns:1fr}}
+  svg text{font-family:inherit;font-weight:700;pointer-events:none}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;min-height:34px;align-items:center}
+  .chip{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;padding:0 8px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-weight:700}
+  .chip.goal{background:var(--warn);color:#fff}
+  .chip.front{background:var(--purple-soft);color:var(--purple)}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:none;background:#fff;padding:7px 14px;font-family:inherit;font-size:15px;cursor:pointer}
+  .seg button.on{background:var(--accent);color:#fff}
+  .answer-row{display:grid;grid-template-columns:120px 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
+  .answer-row input{width:100%;letter-spacing:2px}
+  .result{font-size:14px;margin:-2px 0 10px 128px}
+  table.cmp{border-collapse:collapse;width:100%;font-size:15px}
+  table.cmp th,table.cmp td{border:1px solid var(--line);padding:6px 10px;text-align:center}
+  table.cmp th{background:#f3f5f8}
+  .maze-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media (max-width:900px){.maze-grid{grid-template-columns:1fr}}
+  .maze-card canvas{width:100%;height:auto;display:block;border-radius:6px;cursor:pointer}
+  .maze-card h3{display:flex;justify-content:space-between;align-items:baseline}
+  .stat{font-size:14px;color:var(--muted);margin-top:8px}
+  .stat b{color:var(--ink);font-size:16px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+  .legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="home" href="index.html">인공지능의 이해 · 웹 실습</a>
+  <span class="crumb">› 3차시 탐색 실험실</span>
+  <span class="date" data-date></span>
+</header>
+<main id="app">
+  <h1>탐색 실험실: AI는 어떻게 길을 찾을까?</h1>
+  <p class="lead">너비 우선 탐색(BFS), 깊이 우선 탐색(DFS), 그리고 힌트를 쓰는 휴리스틱 탐색을 비교해 봅니다. (교재 p.24~29)</p>
+
+  <div class="tabs">
+    <button data-tab="tree" class="on">① 트리에서 방문 순서</button>
+    <button data-tab="maze">② 미로에서 세 가지 탐색 비교</button>
+  </div>
+
+  <!-- ① 트리 -->
+  <section data-panel="tree">
+    <div class="tree-layout">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <div class="seg" id="algoSeg">
+            <button data-algo="bfs" class="on">너비 우선(BFS)</button>
+            <button data-algo="dfs">깊이 우선(DFS)</button>
+          </div>
+          <label class="small">목표
+            <select id="goalSel"><option value="">없음 (전부 방문)</option></select>
+          </label>
+        </div>
+        <svg id="treeSvg" viewBox="0 0 560 330" width="100%"></svg>
+        <div class="row">
+          <button class="btn" id="tReset">처음부터</button>
+          <button class="btn primary" id="tStep">한 단계</button>
+          <button class="btn" id="tPlay">자동 재생</button>
+        </div>
+        <div style="margin-top:14px">
+          <div class="small muted">방문 순서</div>
+          <div class="chips" id="visitedChips"></div>
+          <div class="small muted" style="margin-top:8px" id="frontierLabel">대기 목록</div>
+          <div class="chips" id="frontierChips"></div>
+          <p class="small" id="tMsg" style="margin:8px 0 0"></p>
+        </div>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom:16px">
+          <h2>내 답 확인하기</h2>
+          <p class="small muted" style="margin-top:-4px">종이에 먼저 적은 순서를 입력해 보세요. (예: A B C ...) · 왼쪽 자식부터 방문합니다.</p>
+          <div class="answer-row"><span class="small">① BFS 순서</span><input type="text" id="ansBfs" maxlength="40"><button class="btn" data-check="bfs">확인</button></div>
+          <div class="result" id="resBfs"></div>
+          <div class="answer-row"><span class="small">② DFS 순서</span><input type="text" id="ansDfs" maxlength="40"><button class="btn" data-check="dfs">확인</button></div>
+          <div class="result" id="resDfs"></div>
+          <button class="btn" id="showAnswer">정답 보기</button>
+          <div id="answerBox" class="hidden note small" style="margin-top:10px"></div>
+        </div>
+        <div class="card">
+          <h2>③ 목표에 먼저 닿는 쪽은?</h2>
+          <p class="small muted" style="margin-top:-4px">목표 노드가 몇 번째로 방문되는지 비교합니다.</p>
+          <table class="cmp" id="cmpTable"></table>
+          <p class="small" style="margin:10px 0 0">같은 지도라도 탐색 순서에 따라 목표에 닿는 속도가 달라집니다. 목표가 가까이(얕게) 있으면 BFS가, 한 갈래 깊숙이 있으면 DFS가 유리할 수 있습니다.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 미로 -->
+  <section data-panel="maze" class="hidden">
+    <div class="card" style="margin-bottom:16px">
+      <div class="row">
+        <button class="btn primary" id="mRun">탐색 시작</button>
+        <button class="btn" id="mPause">일시정지</button>
+        <button class="btn" id="mReset">지우기</button>
+        <button class="btn" id="mNew">새 미로</button>
+        <label class="small" style="margin-left:10px">속도 <input type="range" id="mSpeed" min="1" max="30" value="8" style="width:140px;vertical-align:middle"></label>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">미로의 빈칸을 누르면 목표(❤)의 위치를 옮길 수 있습니다. 목표가 가까울 때와 멀 때 결과가 어떻게 달라지나요?</p>
+    </div>
+    <div class="maze-grid">
+      <div class="card maze-card"><h3>너비 우선(BFS) <span class="pill">가까운 칸부터</span></h3><canvas width="420" height="300" data-m="bfs"></canvas><div class="stat" data-s="bfs"></div></div>
+      <div class="card maze-card"><h3>깊이 우선(DFS) <span class="pill">한 길로 끝까지</span></h3><canvas width="420" height="300" data-m="dfs"></canvas><div class="stat" data-s="dfs"></div></div>
+      <div class="card maze-card"><h3>휴리스틱 <span class="pill">목표에 가까워 보이는 쪽부터</span></h3><canvas width="420" height="300" data-m="heu"></canvas><div class="stat" data-s="heu"></div></div>
+    </div>
+    <div class="legend" style="margin-top:12px">
+      <span><i style="background:#cfe0fb"></i>확인한 칸</span>
+      <span><i style="background:#c4b5fd"></i>대기 목록에 있는 칸</span>
+      <span><i style="background:#f97316"></i>찾아낸 경로</span>
+      <span>😇 출발 · ❤ 목표</span>
+    </div>
+    <div class="note" style="margin-top:16px">
+      <b>생각해 보기</b> · 세 방법 중 확인한 칸이 가장 적은 것은? 찾은 경로가 가장 짧은 것은?<br>
+      휴리스틱은 "목표까지 남은 거리(가로+세로 칸 수)"라는 힌트를 씁니다. 힌트가 늘 맞을까요? 벽에 막히면 어떻게 될까요? (교재 p.28~29)
+      <br><span class="small muted">DFS는 갈림길에서 오른쪽 → 아래 → 왼쪽 → 위 순서로 먼저 가 봅니다.</span>
+    </div>
+  </section>
+</main>
+<footer class="foot">KERIS 지식역량 기초 A · 모듈1 인공지능의 이해 · 교재 p.24~30</footer>
+
+<script src="common.js"></script>
+<script>
+// ================= ① 트리 =================
+const CHILD = { A: ['B','C'], B: ['D','E'], C: ['F','G'], D: ['H','I'], E: ['J'] };
+const POS = { A:[280,40], B:[150,120], C:[410,120], D:[80,200], E:[220,200], F:[350,200], G:[470,200], H:[40,285], I:[120,285], J:[220,285] };
+const NODES = Object.keys(POS);
+let algo = 'bfs', goal = '', trace = [], step = 0, timer = null;
+
+NODES.forEach(n => document.getElementById('goalSel').insertAdjacentHTML('beforeend', `<option>${n}</option>`));
+
+function buildTrace(kind, target) {
+  const states = [];
+  let frontier = ['A'];
+  const visited = [];
+  states.push({ visited: [], frontier: frontier.slice(), cur: null });
+  while (frontier.length) {
+    const cur = kind === 'bfs' ? frontier.shift() : frontier.pop();
+    visited.push(cur);
+    const kids = CHILD[cur] || [];
+    if (cur !== target) {
+      if (kind === 'bfs') frontier.push(...kids);
+      else frontier.push(...kids.slice().reverse()); // 왼쪽 자식이 먼저 나오도록 거꾸로 쌓는다
+    }
+    states.push({ visited: visited.slice(), frontier: frontier.slice(), cur, found: cur === target });
+    if (cur === target) break;
+  }
+  return states;
+}
+function order(kind) { const t = buildTrace(kind, ''); return t[t.length - 1].visited; }
+
+function drawTree() {
+  const s = trace[step];
+  const svg = document.getElementById('treeSvg');
+  let html = '';
+  Object.entries(CHILD).forEach(([p, ks]) => ks.forEach(k => {
+    html += `<line x1="${POS[p][0]}" y1="${POS[p][1]}" x2="${POS[k][0]}" y2="${POS[k][1]}" stroke="#c5cdd8" stroke-width="2.5"/>`;
+  }));
+  NODES.forEach(n => {
+    const [x, y] = POS[n];
+    const vi = s.visited.indexOf(n);
+    let fill = '#fff', stroke = '#9aa5b4', color = '#1f2933';
+    if (s.frontier.includes(n)) { fill = '#f1eafe'; stroke = '#7c3aed'; color = '#7c3aed'; }
+    if (vi >= 0) { fill = '#2f6fde'; stroke = '#2f6fde'; color = '#fff'; }
+    if (n === s.cur) { fill = s.found ? '#c2410c' : '#f97316'; stroke = fill; color = '#fff'; }
+    if (n === goal) html += `<circle cx="${x}" cy="${y}" r="29" fill="none" stroke="#c2410c" stroke-width="3" stroke-dasharray="5 4"/>`;
+    html += `<circle cx="${x}" cy="${y}" r="22" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>`;
+    html += `<text x="${x}" y="${y + 7}" text-anchor="middle" font-size="20" fill="${color}">${n}</text>`;
+    if (vi >= 0) html += `<text x="${x + 24}" y="${y - 18}" font-size="14" fill="#2f6fde">${vi + 1}</text>`;
+  });
+  svg.innerHTML = html;
+  document.getElementById('visitedChips').innerHTML = s.visited.map(n => `<span class="chip${n === goal ? ' goal' : ''}">${n}</span>`).join('') || '<span class="small muted">아직 없음</span>';
+  const fr = algo === 'bfs' ? s.frontier : s.frontier.slice().reverse();
+  document.getElementById('frontierLabel').textContent = algo === 'bfs'
+    ? '대기 목록 (줄 서기: 먼저 들어온 노드부터 꺼냄 →)'
+    : '대기 목록 (쌓기: 가장 나중에 쌓은 노드부터 꺼냄 →)';
+  document.getElementById('frontierChips').innerHTML = fr.map(n => `<span class="chip front">${n}</span>`).join('') || '<span class="small muted">비어 있음</span>';
+  const msg = document.getElementById('tMsg');
+  if (s.found) msg.innerHTML = `<b style="color:var(--warn)">목표 ${goal}를 ${s.visited.length}번째 방문에서 찾았습니다!</b>`;
+  else if (step === trace.length - 1) msg.textContent = '탐색이 끝났습니다.';
+  else if (step === 0) msg.textContent = '"한 단계"를 눌러 탐색을 시작하세요.';
+  else msg.textContent = `${s.cur}를 방문하고, ${s.cur}의 자식을 대기 목록에 넣었습니다.`;
+}
+
+function resetTree() { stopPlay(); trace = buildTrace(algo, goal); step = 0; drawTree(); }
+function stepTree() { if (step < trace.length - 1) { step++; drawTree(); return true; } return false; }
+function stopPlay() { clearInterval(timer); timer = null; document.getElementById('tPlay').textContent = '자동 재생'; }
+
+document.querySelectorAll('#algoSeg button').forEach(b => b.addEventListener('click', () => {
+  algo = b.dataset.algo;
+  document.querySelectorAll('#algoSeg button').forEach(x => x.classList.toggle('on', x === b));
+  resetTree();
+}));
+document.getElementById('goalSel').addEventListener('change', e => { goal = e.target.value; resetTree(); renderCmp(); });
+document.getElementById('tReset').addEventListener('click', resetTree);
+document.getElementById('tStep').addEventListener('click', () => { stopPlay(); stepTree(); });
+document.getElementById('tPlay').addEventListener('click', () => {
+  if (timer) { stopPlay(); return; }
+  if (step >= trace.length - 1) { step = 0; drawTree(); }
+  document.getElementById('tPlay').textContent = '멈춤';
+  timer = setInterval(() => { if (!stepTree()) stopPlay(); }, 900);
+});
+
+function parseAns(s) { return (s.toUpperCase().match(/[A-J]/g) || []); }
+document.querySelectorAll('[data-check]').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.check;
+  const ans = parseAns(document.getElementById(k === 'bfs' ? 'ansBfs' : 'ansDfs').value);
+  const right = order(k);
+  const box = document.getElementById(k === 'bfs' ? 'resBfs' : 'resDfs');
+  if (!ans.length) { box.textContent = '순서를 입력해 주세요.'; box.style.color = 'var(--muted)'; return; }
+  let wrongAt = right.findIndex((n, i) => ans[i] !== n);
+  if (wrongAt < 0 && ans.length === right.length) { box.textContent = '정답입니다! 👏'; box.style.color = 'var(--ok)'; return; }
+  if (wrongAt < 0) wrongAt = right.length;
+  box.style.color = 'var(--warn)';
+  box.textContent = `${wrongAt + 1}번째부터 다릅니다. 왼쪽 그림에서 "한 단계"로 확인해 보세요.`;
+}));
+document.getElementById('showAnswer').addEventListener('click', () => {
+  const box = document.getElementById('answerBox');
+  box.classList.toggle('hidden');
+  box.innerHTML = `<b>BFS:</b> ${order('bfs').join(' → ')}<br><b>DFS:</b> ${order('dfs').join(' → ')}`;
+});
+
+function renderCmp() {
+  const targets = goal ? [goal] : ['J', 'C'];
+  let html = '<tr><th>목표</th><th>BFS</th><th>DFS</th><th>먼저 찾는 쪽</th></tr>';
+  targets.forEach(t => {
+    const b = order('bfs').indexOf(t) + 1, d = order('dfs').indexOf(t) + 1;
+    const win = b === d ? '같음' : (b < d ? 'BFS' : 'DFS');
+    html += `<tr><td><b>${t}</b></td><td>${b}번째</td><td>${d}번째</td><td>${win}</td></tr>`;
+  });
+  document.getElementById('cmpTable').innerHTML = html;
+}
+resetTree(); renderCmp();
+
+// ================= ② 미로 =================
+const MW = 21, MH = 15;           // 벽을 포함한 칸 수(홀수)
+let maze, start = [1, 1], target = [MW - 2, MH - 2], seed = 7;
+let runs = {}, mTimer = null;
+
+function rng(s) { return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
+
+function makeMaze(sd) {
+  const r = rng(sd);
+  const g = Array.from({ length: MH }, () => Array(MW).fill(1));
+  const stack = [[1, 1]]; g[1][1] = 0;
+  while (stack.length) {
+    const [x, y] = stack[stack.length - 1];
+    const dirs = [[2,0],[-2,0],[0,2],[0,-2]].filter(([dx, dy]) => {
+      const nx = x + dx, ny = y + dy;
+      return nx > 0 && ny > 0 && nx < MW - 1 && ny < MH - 1 && g[ny][nx] === 1;
+    });
+    if (!dirs.length) { stack.pop(); continue; }
+    const [dx, dy] = dirs[Math.floor(r() * dirs.length)];
+    g[y + dy / 2][x + dx / 2] = 0; g[y + dy][x + dx] = 0;
+    stack.push([x + dx, y + dy]);
+  }
+  // 벽 몇 개를 더 뚫어 여러 갈래 길을 만든다
+  for (let k = 0; k < 18; k++) {
+    const x = 1 + Math.floor(r() * (MW - 2)), y = 1 + Math.floor(r() * (MH - 2));
+    if (g[y][x] === 1 && ((x % 2 === 0 && y % 2 === 1) || (x % 2 === 1 && y % 2 === 0))) g[y][x] = 0;
+  }
+  return g;
+}
+
+const DIRS = [[1,0],[0,1],[-1,0],[0,-1]]; // 오른쪽, 아래, 왼쪽, 위
+const key = (x, y) => x + ',' + y;
+
+function* searchGen(kind) {
+  const [sx, sy] = start, [tx, ty] = target;
+  const h = (x, y) => Math.abs(x - tx) + Math.abs(y - ty);
+  const prev = new Map([[key(sx, sy), null]]);
+  const seen = new Set();
+  let frontier = [[sx, sy]];
+  while (frontier.length) {
+    let cur;
+    if (kind === 'bfs') cur = frontier.shift();
+    else if (kind === 'dfs') cur = frontier.pop();
+    else { let bi = 0; frontier.forEach((p, i) => { if (h(...p) < h(...frontier[bi])) bi = i; }); cur = frontier.splice(bi, 1)[0]; }
+    const [x, y] = cur;
+    if (seen.has(key(x, y))) continue;
+    seen.add(key(x, y));
+    if (x === tx && y === ty) {
+      const path = []; let k = key(x, y);
+      while (k) { path.push(k.split(',').map(Number)); k = prev.get(k); }
+      yield { seen, frontier, path: path.reverse(), done: true };
+      return;
+    }
+    const nbrs = DIRS.map(([dx, dy]) => [x + dx, y + dy]).filter(([nx, ny]) => maze[ny][nx] === 0 && !seen.has(key(nx, ny)));
+    const ordered = kind === 'dfs' ? nbrs.slice().reverse() : nbrs; // DFS는 오른쪽부터 꺼내도록 거꾸로 쌓는다
+    ordered.forEach(([nx, ny]) => {
+      if (kind === 'dfs' || !prev.has(key(nx, ny))) { prev.set(key(nx, ny), key(x, y)); frontier.push([nx, ny]); }
+    });
+    yield { seen, frontier, path: null, done: false };
+  }
+  yield { seen, frontier: [], path: null, done: true };
+}
+
+function drawMaze(kind) {
+  const cv = document.querySelector(`canvas[data-m="${kind}"]`);
+  const ctx = cv.getContext('2d');
+  const cs = Math.floor(Math.min(cv.width / MW, cv.height / MH));
+  const ox = Math.floor((cv.width - cs * MW) / 2), oy = Math.floor((cv.height - cs * MH) / 2);
+  cv._geo = { cs, ox, oy };
+  const st = runs[kind] && runs[kind].state;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const fr = new Set(st ? st.frontier.map(p => key(...p)) : []);
+  const pth = new Set(st && st.path ? st.path.map(p => key(...p)) : []);
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    let c = maze[y][x] ? '#334155' : '#ffffff';
+    if (!maze[y][x] && st) {
+      if (st.seen.has(key(x, y))) c = '#cfe0fb';
+      if (fr.has(key(x, y))) c = '#c4b5fd';
+      if (pth.has(key(x, y))) c = '#f97316';
+    }
+    ctx.fillStyle = c; ctx.fillRect(ox + x * cs, oy + y * cs, cs, cs);
+  }
+  ctx.font = `${cs - 2}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('😇', ox + start[0] * cs + cs / 2, oy + start[1] * cs + cs / 2 + 1);
+  ctx.fillStyle = '#e11d48'; ctx.fillText('❤', ox + target[0] * cs + cs / 2, oy + target[1] * cs + cs / 2 + 1);
+  const s = document.querySelector(`[data-s="${kind}"]`);
+  if (!st) s.innerHTML = '확인한 칸 <b>0</b>칸';
+  else s.innerHTML = `확인한 칸 <b>${st.seen.size}</b>칸` + (st.path ? ` · 찾은 경로 <b>${st.path.length - 1}</b>걸음` : (st.done ? ' · 길을 찾지 못함' : ''));
+}
+
+const KINDS = ['bfs', 'dfs', 'heu'];
+function drawAll() { KINDS.forEach(drawMaze); }
+function resetRuns() { stopMaze(); runs = {}; drawAll(); }
+function stopMaze() { clearInterval(mTimer); mTimer = null; }
+
+function tick() {
+  const n = parseInt(document.getElementById('mSpeed').value, 10);
+  let alive = false;
+  KINDS.forEach(k => {
+    const r = runs[k];
+    for (let i = 0; i < n && r && !r.state.done; i++) {
+      const v = r.gen.next();
+      if (!v.done) r.state = v.value;
+    }
+    if (r && !r.state.done) alive = true;
+  });
+  drawAll();
+  if (!alive) stopMaze();
+}
+
+document.getElementById('mRun').addEventListener('click', () => {
+  const fresh = !Object.keys(runs).length || KINDS.every(k => runs[k].state.done);
+  if (fresh) KINDS.forEach(k => { runs[k] = { gen: searchGen(k), state: { seen: new Set(), frontier: [], path: null, done: false } }; });
+  stopMaze(); mTimer = setInterval(tick, 60);
+});
+document.getElementById('mPause').addEventListener('click', stopMaze);
+document.getElementById('mReset').addEventListener('click', resetRuns);
+document.getElementById('mNew').addEventListener('click', () => { seed = Math.floor(Math.random() * 100000) + 1; maze = makeMaze(seed); target = [MW - 2, MH - 2]; resetRuns(); });
+document.querySelectorAll('.maze-card canvas').forEach(cv => cv.addEventListener('click', e => {
+  const rect = cv.getBoundingClientRect();
+  const { cs, ox, oy } = cv._geo;
+  const x = Math.floor(((e.clientX - rect.left) * cv.width / rect.width - ox) / cs);
+  const y = Math.floor(((e.clientY - rect.top) * cv.height / rect.height - oy) / cs);
+  if (x < 0 || y < 0 || x >= MW || y >= MH || maze[y][x] === 1 || (x === start[0] && y === start[1])) return;
+  target = [x, y]; resetRuns();
+}));
+
+maze = makeMaze(seed);
+setupTabs(document.getElementById('app'));
+document.getElementById('app').addEventListener('tabchange', e => { if (e.detail === 'maze') drawAll(); });
+drawAll();
+</script>
+</body>
+</html>

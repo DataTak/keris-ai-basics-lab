@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4차시 고민 상담 챗봇</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .rules{width:100%;border-collapse:collapse}
+  .rules th{font-size:14px;color:var(--muted);text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+  .rules td{padding:6px;vertical-align:top;border-bottom:1px solid #f0f2f5}
+  .rules td.no{width:36px;font-weight:700;color:var(--accent);padding-top:14px}
+  .rules td.kw{width:34%}
+  .rules td.kw input{width:100%}
+  .rules td.act{width:96px;white-space:nowrap;padding-top:10px}
+  .rules td.act button{border:1px solid var(--line);background:#fff;border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:13px}
+  .rules textarea{min-height:42px}
+  .chat{display:flex;flex-direction:column;height:420px;border:1px solid var(--line);border-radius:10px;background:#fafbfc}
+  .chat .log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+  .msg{max-width:80%;padding:8px 12px;border-radius:14px;font-size:15px;white-space:pre-wrap;word-break:break-word}
+  .msg.bot{background:#fff;border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
+  .msg.me{background:var(--accent);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+  .msg.trace{align-self:flex-start;background:var(--purple-soft);color:var(--purple);font-size:13px;border-radius:8px;max-width:95%}
+  .chat form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+  .chat form input{flex:1}
+  .gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media (max-width:900px){.gallery{grid-template-columns:1fr}}
+  .bot-card{cursor:pointer;transition:border-color .2s}
+  .bot-card:hover{border-color:var(--accent)}
+  .bot-card.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+  .bot-card .name{font-weight:700;font-size:17px}
+  .ruleview{font-size:14px;width:100%;border-collapse:collapse}
+  .ruleview td,.ruleview th{border-bottom:1px solid var(--line);padding:5px;text-align:left;vertical-align:top}
+  .field{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;margin-bottom:8px}
+  .field input{width:100%}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="home" href="index.html">인공지능의 이해 · 웹 실습</a>
+  <span class="crumb">› 4차시 고민 상담 챗봇</span>
+  <span class="date" data-date></span>
+</header>
+<main id="app">
+  <h1>규칙으로 대답하는 고민 상담 챗봇</h1>
+  <p class="lead">교재 p.35에 적은 규칙표(키워드 → 응답)를 옮겨 챗봇을 만들고, 갤러리에서 서로의 챗봇과 대화해 봅니다. 인공지능 모델 없이 오직 규칙으로만 대답합니다.</p>
+
+  <div class="tabs">
+    <button data-tab="make" class="on">① 챗봇 만들기</button>
+    <button data-tab="gallery">② 챗봇 갤러리</button>
+  </div>
+
+  <!-- ① 만들기 -->
+  <section data-panel="make">
+    <div class="grid2">
+      <div class="card">
+        <h2>규칙표</h2>
+        <p class="small muted" style="margin-top:-4px">
+          · 키워드는 쉼표로 구분합니다. 사용자 말에 키워드가 들어 있으면 그 규칙이 작동합니다.<br>
+          · 응답에 <b>[감정]</b>처럼 대괄호로 쓴 부분은 실제로 들어온 키워드로 바뀝니다. (예: 무엇이 당신을 [감정]하게 만드나요?)<br>
+          · 응답을 여러 줄로 쓰면 그중 하나를 무작위로 고릅니다.<br>
+          · 여러 규칙이 함께 걸리면 <b>위에 있는 규칙(번호가 작은 규칙)이 먼저</b>입니다. ↑↓로 순서를 바꿀 수 있습니다.
+        </p>
+        <table class="rules">
+          <thead><tr><th>순서</th><th>키워드</th><th>응답</th><th></th></tr></thead>
+          <tbody id="ruleBody"></tbody>
+        </table>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="addRule">+ 규칙 추가</button>
+          <button class="btn" id="resetRules">교재 예시로 되돌리기</button>
+        </div>
+        <h3 style="margin-top:20px">기본 대화</h3>
+        <div class="field"><span class="small">첫인사</span><input type="text" id="greeting" maxlength="200"></div>
+        <div class="field"><span class="small">규칙에 없는 말</span><input type="text" id="fallback" maxlength="200"></div>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px">
+            <h2 style="margin:0">대화 시험하기</h2>
+            <label class="small"><input type="checkbox" id="showTrace" checked> 규칙 작동 보기</label>
+          </div>
+          <div class="chat" id="testChat"></div>
+        </div>
+        <div class="card">
+          <h2>갤러리에 올리기</h2>
+          <div class="field"><span class="small">챗봇 이름</span><input type="text" id="botName" maxlength="30" placeholder="예: 토닥토닥 상담봇"></div>
+          <div class="field"><span class="small">만든 사람</span><input type="text" id="botNick" maxlength="20" placeholder="닉네임"></div>
+          <button class="btn primary" id="saveBot">갤러리에 올리기</button>
+          <span id="saveMsg" class="small" style="margin-left:8px"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 갤러리 -->
+  <section data-panel="gallery" class="hidden">
+    <div class="row" style="margin-bottom:14px">
+      <span class="pill" id="botCount">챗봇 0개</span>
+      <button class="btn" id="refreshGallery">새로고침</button>
+      <span class="small muted">카드를 누르면 그 챗봇과 대화할 수 있습니다.</span>
+    </div>
+    <div class="gallery" id="gallery"></div>
+    <div class="grid2 hidden" id="galleryChatWrap" style="margin-top:20px">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <h2 style="margin:0" id="gcTitle"></h2>
+          <label class="small"><input type="checkbox" id="showTrace2"> 규칙 작동 보기</label>
+        </div>
+        <div class="chat" id="galleryChat"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">이 챗봇의 규칙표</h2>
+          <button class="btn" id="toggleRuleView">보기</button>
+        </div>
+        <div id="ruleView" class="hidden" style="margin-top:10px"></div>
+        <div class="note small" style="margin-top:14px">
+          <b>대화 후 생각해 보기 (교재 p.36)</b><br>
+          · 챗봇이 사람처럼 이해하거나 공감한다고 느낀 순간이 있었나요?<br>
+          · 규칙에 없는 말을 들었을 때 챗봇은 어떻게 반응하나요?<br>
+          · "나 요즘 고민이 있어서 너무 속상해."처럼 규칙이 충돌하면 어떻게 대답해야 할까요?<br>
+          · 기계적으로 대답했을 뿐인데 상대가 위로를 받았다면, 그것을 '지능'이라고 부를 수 있을까요?
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="foot">KERIS 지식역량 기초 A · 모듈1 인공지능의 이해 · 교재 p.33~36, p.45~46</footer>
+
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+const EXAMPLE = {
+  greeting: '안녕하세요. 저는 고민 상담 챗봇이에요. 무엇이든 말해 주세요.',
+  fallback: '그렇군요. 조금 더 이야기해 줄 수 있나요?',
+  rules: [
+    { keywords: '고민', response: '당신의 고민에 대해 더 자세히 말해주세요.' },
+    { keywords: '우울해, 슬퍼, 화나, 힘들어', response: '무엇이 당신을 [감정]하게 만드나요?' }
+  ]
+};
+const DRAFT_KEY = 'chatbot_draft';
+
+// ---------- 규칙 엔진 (모델 없이 키워드 비교만 사용) ----------
+function norm(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+
+function respond(bot, text) {
+  const t = norm(text);
+  const hits = [];
+  bot.rules.forEach((r, idx) => {
+    const kws = String(r.keywords || '').split(',').map(k => k.trim()).filter(Boolean);
+    const kw = kws.find(k => t.includes(norm(k)));
+    if (kw && String(r.response || '').trim()) hits.push({ idx, kw });
+  });
+  if (!hits.length) {
+    return { reply: bot.fallback || '...', trace: '걸린 규칙 없음 → "규칙에 없는 말" 응답' };
+  }
+  const first = hits[0];
+  const lines = String(bot.rules[first.idx].response).split('\n').map(s => s.trim()).filter(Boolean);
+  const line = lines[Math.floor(Math.random() * lines.length)];
+  const reply = line.replace(/\[[^\]]*\]/g, first.kw);
+  let trace = `규칙 ${first.idx + 1} 작동 (키워드 "${first.kw}")`;
+  if (hits.length > 1) {
+    trace += ` · 함께 걸린 규칙: ${hits.slice(1).map(h => `규칙 ${h.idx + 1}("${h.kw}")`).join(', ')} → 순서가 앞선 규칙 ${first.idx + 1}을 사용`;
+  }
+  return { reply, trace };
+}
+
+function mountChat(el, getBot, traceToggle) {
+  el.innerHTML = '<div class="log"></div><form><input type="text" placeholder="챗봇에게 말해 보세요" maxlength="200"><button class="btn primary">보내기</button></form>';
+  const log = el.querySelector('.log');
+  const add = (cls, text) => {
+    const d = document.createElement('div');
+    d.className = 'msg ' + cls; d.textContent = text;
+    log.appendChild(d); log.scrollTop = log.scrollHeight;
+  };
+  const reset = () => { log.innerHTML = ''; const b = getBot(); if (b && b.greeting) add('bot', b.greeting); };
+  el.querySelector('form').addEventListener('submit', e => {
+    e.preventDefault();
+    const input = el.querySelector('input');
+    const text = input.value.trim();
+    if (!text) return;
+    add('me', text); input.value = '';
+    const r = respond(getBot(), text);
+    setTimeout(() => {
+      if (traceToggle.checked) add('trace', '⚙ ' + r.trace);
+      add('bot', r.reply);
+    }, 250);
+  });
+  reset();
+  return { reset };
+}
+
+// ---------- ① 만들기 ----------
+let draft = loadDraft();
+
+function loadDraft() {
+  try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY)); if (d && Array.isArray(d.rules)) return d; } catch (e) {}
+  return JSON.parse(JSON.stringify(EXAMPLE));
+}
+function saveDraft() { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
+
+function renderRules() {
+  const body = document.getElementById('ruleBody');
+  body.innerHTML = '';
+  draft.rules.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="no">${i + 1}</td>
+      <td class="kw"><input type="text" placeholder="예: 우울해, 슬퍼" maxlength="200"></td>
+      <td><textarea rows="2" placeholder="예: 무엇이 당신을 [키워드]하게 만드나요?" maxlength="500"></textarea></td>
+      <td class="act"><button title="위로" data-a="up">↑</button> <button title="아래로" data-a="down">↓</button> <button title="삭제" data-a="del">✕</button></td>`;
+    const kw = tr.querySelector('input'), rs = tr.querySelector('textarea');
+    kw.value = r.keywords; rs.value = r.response;
+    kw.addEventListener('input', () => { r.keywords = kw.value; saveDraft(); });
+    rs.addEventListener('input', () => { r.response = rs.value; saveDraft(); });
+    tr.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      const a = b.dataset.a;
+      if (a === 'up' && i > 0) [draft.rules[i - 1], draft.rules[i]] = [draft.rules[i], draft.rules[i - 1]];
+      if (a === 'down' && i < draft.rules.length - 1) [draft.rules[i + 1], draft.rules[i]] = [draft.rules[i], draft.rules[i + 1]];
+      if (a === 'del') draft.rules.splice(i, 1);
+      saveDraft(); renderRules();
+    }));
+    body.appendChild(tr);
+  });
+}
+
+document.getElementById('addRule').addEventListener('click', () => {
+  if (draft.rules.length >= 30) { toast('규칙은 30개까지 만들 수 있습니다.'); return; }
+  draft.rules.push({ keywords: '', response: '' }); saveDraft(); renderRules();
+});
+document.getElementById('resetRules').addEventListener('click', () => {
+  if (!confirmReset()) return;
+  draft = JSON.parse(JSON.stringify(EXAMPLE)); saveDraft(); renderRules(); fillBasic(); testChat.reset();
+});
+function confirmReset() {
+  const btn = document.getElementById('resetRules');
+  if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = '교재 예시로 되돌리기'; return true; }
+  btn.dataset.armed = '1'; btn.textContent = '한 번 더 누르면 되돌립니다';
+  setTimeout(() => { delete btn.dataset.armed; btn.textContent = '교재 예시로 되돌리기'; }, 3000);
+  return false;
+}
+function fillBasic() {
+  document.getElementById('greeting').value = draft.greeting || '';
+  document.getElementById('fallback').value = draft.fallback || '';
+}
+document.getElementById('greeting').addEventListener('input', e => { draft.greeting = e.target.value; saveDraft(); });
+document.getElementById('fallback').addEventListener('input', e => { draft.fallback = e.target.value; saveDraft(); });
+
+renderRules(); fillBasic();
+const testChat = mountChat(document.getElementById('testChat'), () => draft, document.getElementById('showTrace'));
+
+document.getElementById('botNick').value = localStorage.getItem('chatbot_nick') || '';
+document.getElementById('saveBot').addEventListener('click', async () => {
+  const msg = document.getElementById('saveMsg');
+  const name = document.getElementById('botName').value.trim();
+  const nickname = document.getElementById('botNick').value.trim();
+  localStorage.setItem('chatbot_nick', nickname);
+  const rules = draft.rules.filter(r => String(r.keywords).trim() && String(r.response).trim());
+  if (!name) { msg.textContent = '챗봇 이름을 적어 주세요.'; msg.style.color = 'var(--warn)'; return; }
+  if (!rules.length) { msg.textContent = '규칙을 하나 이상 만들어 주세요.'; msg.style.color = 'var(--warn)'; return; }
+  if (!apiReady()) { msg.textContent = '저장 서버 주소가 아직 설정되지 않았습니다.'; msg.style.color = 'var(--warn)'; return; }
+  const btn = document.getElementById('saveBot');
+  btn.disabled = true; msg.style.color = ''; msg.textContent = '올리는 중...';
+  try {
+    await apiPost({ action: 'saveBot', date: trainingDate(), name, nickname,
+      rules: { greeting: draft.greeting, fallback: draft.fallback, rules } });
+    msg.innerHTML = '<span style="color:var(--ok)">올렸습니다!</span> ② 챗봇 갤러리에서 확인해 보세요.';
+  } catch (e) {
+    msg.textContent = '실패: ' + e.message; msg.style.color = 'var(--warn)';
+  } finally { btn.disabled = false; }
+});
+
+// ---------- ② 갤러리 ----------
+let bots = [];
+let current = null;
+const galleryChat = mountChat(document.getElementById('galleryChat'), () => current, document.getElementById('showTrace2'));
+
+async function loadGallery() {
+  const g = document.getElementById('gallery');
+  if (!apiReady()) { g.innerHTML = '<div class="card muted" style="grid-column:1/-1">저장 서버 주소가 아직 설정되지 않았습니다.</div>'; return; }
+  try {
+    const data = await apiGet({ action: 'bots', date: trainingDate() });
+    bots = data.bots.map(b => { try { return { ...b, bot: JSON.parse(b.rules) }; } catch (e) { return null; } })
+      .filter(b => b && b.bot && Array.isArray(b.bot.rules))
+      .sort((a, b) => b.time - a.time);
+  } catch (e) { toast('불러오기 실패: ' + e.message); }
+  document.getElementById('botCount').textContent = `챗봇 ${bots.length}개`;
+  if (!bots.length) { g.innerHTML = '<div class="card muted" style="grid-column:1/-1">아직 올라온 챗봇이 없습니다.</div>'; return; }
+  g.innerHTML = '';
+  bots.forEach(b => {
+    const c = document.createElement('div');
+    c.className = 'card bot-card' + (current && current.id === b.id ? ' on' : '');
+    c.innerHTML = `<div class="name"></div><div class="small muted"></div>`;
+    c.querySelector('.name').textContent = '🤖 ' + b.name;
+    c.querySelector('.small').textContent = `만든 사람: ${b.nickname} · 규칙 ${b.bot.rules.length}개`;
+    c.addEventListener('click', () => openBot(b));
+    g.appendChild(c);
+  });
+}
+
+function openBot(b) {
+  current = { id: b.id, ...b.bot };
+  document.querySelectorAll('.bot-card').forEach(x => x.classList.remove('on'));
+  const idx = bots.indexOf(b);
+  const cards = document.querySelectorAll('.bot-card');
+  if (cards[idx]) cards[idx].classList.add('on');
+  document.getElementById('galleryChatWrap').classList.remove('hidden');
+  document.getElementById('gcTitle').textContent = '🤖 ' + b.name;
+  const rv = document.getElementById('ruleView');
+  rv.innerHTML = '<table class="ruleview"><thead><tr><th>순서</th><th>키워드</th><th>응답</th></tr></thead><tbody></tbody></table>';
+  const tb = rv.querySelector('tbody');
+  b.bot.rules.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    [String(i + 1), r.keywords, r.response].forEach(v => { const td = document.createElement('td'); td.textContent = v; td.style.whiteSpace = 'pre-wrap'; tr.appendChild(td); });
+    tb.appendChild(tr);
+  });
+  const fb = document.createElement('p'); fb.className = 'small muted';
+  fb.textContent = '규칙에 없는 말 → ' + (b.bot.fallback || '');
+  rv.appendChild(fb);
+  galleryChat.reset();
+  document.getElementById('galleryChatWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+document.getElementById('toggleRuleView').addEventListener('click', e => {
+  const rv = document.getElementById('ruleView');
+  rv.classList.toggle('hidden');
+  e.target.textContent = rv.classList.contains('hidden') ? '보기' : '숨기기';
+});
+document.getElementById('refreshGallery').addEventListener('click', loadGallery);
+
+const app = document.getElementById('app');
+setupTabs(app);
+app.addEventListener('tabchange', e => { if (e.detail === 'gallery') loadGallery(); });
+</script>
+</body>
+</html>
