@@ -42,7 +42,8 @@ function json_(obj) {
 }
 
 function clean_(s, max) {
-  return String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+  const t = String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+  return /^[=+\-@]/.test(t) ? "'" + t : t; // 시트에서 수식으로 해석되지 않도록
 }
 
 function validDate_(d) {
