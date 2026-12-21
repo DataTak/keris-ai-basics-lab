@@ -206,7 +206,7 @@ function renderRules() {
     const tr = document.createElement('tr');
     tr.innerHTML = `<td class="no">${i + 1}</td>
       <td class="kw"><input type="text" placeholder="예: 우울해, 슬퍼" maxlength="200"></td>
-      <td><textarea rows="2" placeholder="예: 무엇이 당신을 [키워드]하게 만드나요?" maxlength="500"></textarea></td>
+      <td><textarea rows="2" placeholder="예: 무엇이 당신을 [감정]하게 만드나요?" maxlength="500"></textarea></td>
       <td class="act"><button title="위로" data-a="up">↑</button> <button title="아래로" data-a="down">↓</button> <button title="삭제" data-a="del">✕</button></td>`;
     const kw = tr.querySelector('input'), rs = tr.querySelector('textarea');
     kw.value = r.keywords; rs.value = r.response;

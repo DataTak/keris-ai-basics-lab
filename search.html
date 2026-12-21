@@ -187,7 +187,7 @@ function drawTree() {
   if (s.found) msg.innerHTML = `<b style="color:var(--warn)">목표 ${goal}를 ${s.visited.length}번째 방문에서 찾았습니다!</b>`;
   else if (step === trace.length - 1) msg.textContent = '탐색이 끝났습니다.';
   else if (step === 0) msg.textContent = '"한 단계"를 눌러 탐색을 시작하세요.';
-  else msg.textContent = `${s.cur}를 방문하고, ${s.cur}의 자식을 대기 목록에 넣었습니다.`;
+  else msg.textContent = (CHILD[s.cur] ? `${s.cur}를 방문하고, ${s.cur}의 자식(${CHILD[s.cur].join(', ')})을 대기 목록에 넣었습니다.` : `${s.cur}를 방문했습니다. ${s.cur}는 자식이 없어 대기 목록에서 다음 노드를 꺼냅니다.`);
 }
 
 function resetTree() { stopPlay(); trace = buildTrace(algo, goal); step = 0; drawTree(); }

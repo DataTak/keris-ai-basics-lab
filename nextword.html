@@ -155,7 +155,7 @@ const PRESET_CTX = {
        공책: { 공책: 50 }, 물감: { 물감: 70 }, 지우개: { 지우개: 60 }, 자: { 자: 60 }, 일기장: { 공책: 40 } },
   3: { 물감: { 미술: 85 }, 자: { 수학: 70 }, 축구공: { 체육: 85 }, 지우개: { 수학: 45, 미술: 35 }, 필통: { 수학: 45 }, 공책: { 수학: 50 } }
 };
-const SMOOTH = 0.15;
+const SMOOTH = { preset: 0.15, class: 0.02 }; // 아무도 고르지 않은 단어에 주는 아주 작은 가중치
 
 let rows = [];          // 제출된 선택들
 let src = 'class';
@@ -250,7 +250,7 @@ setInterval(() => {
 function weightsAt(i, prev) {
   const useCtx = document.getElementById('useContext').checked && i > 0 && prev;
   const w = {};
-  WORDS.forEach(x => w[x] = SMOOTH);
+  WORDS.forEach(x => w[x] = SMOOTH[src]);
   if (src === 'preset') {
     Object.entries(PRESET[i]).forEach(([k, v]) => w[k] += v);
     if (useCtx && PRESET_CTX[i] && PRESET_CTX[i][prev]) {
