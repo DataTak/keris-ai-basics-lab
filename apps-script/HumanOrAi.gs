@@ -5,7 +5,8 @@
  * - 처음 한 번 setupHoa 를 실행하면 시트와 교수자 비밀번호가 만들어진다.
  */
 const HOA_TOPICS = ['제일 좋아하는 음식', '스트레스받을 때 먹는 것', '주말 아침에 하는 일'];
-const HOA_MAX_LEN = 60;
+const HOA_MIN_LEN = 20;
+const HOA_MAX_LEN = 80;
 const HOA_QUESTIONS = 10;
 const HOA_MIN_WRITERS = 4;
 const HOA_HEAD = {
@@ -29,6 +30,20 @@ function setupHoa() {
   }
   Logger.log('교수자 비밀번호: ' + props.getProperty('HOA_PASSWORD'));
   Logger.log('AI 글 ' + (ai.getLastRow() - 1) + '편, 시트: ' + ss.getUrl());
+}
+
+/**
+ * AiTexts.gs 를 바꾼 뒤 한 번 실행한다. 새 글을 추가하고, 이전 글은 출제에서만 뺀다(use = N).
+ * 이전 글을 지우지 않으므로 지난 연수의 결과 화면은 그대로 유지된다.
+ */
+function replaceAiTexts() {
+  const sh = hoaSheet_('hoa_ai');
+  const old = sh.getLastRow() - 1;
+  if (old > 0) sh.getRange(2, HOA_HEAD.hoa_ai.indexOf('use') + 1, old, 1).setValues(Array(old).fill(['N']));
+  hoaAppend_(sh, HOA_AI_TEXTS.map((r, i) => ['a' + (old + i + 1), HOA_TOPICS[r[0]], r[1], 'Y']));
+  SpreadsheetApp.flush();
+  const rows = hoaRows_('hoa_ai');
+  Logger.log('출제할 글 ' + rows.filter(r => r.use === 'Y').length + '편, 제외한 이전 글 ' + rows.filter(r => r.use === 'N').length + '편');
 }
 
 /* ---------- 시트·상태 ---------- */
@@ -131,7 +146,7 @@ function hoaWrite_(b) {
   const name = hoaClean_(b.name, 20);
   const texts = HOA_TOPICS.map((t, i) => hoaClean_((b.texts || [])[i], HOA_MAX_LEN));
   if (!name) return { ok: false, error: '이름을 적어 주세요' };
-  if (texts.some(t => t.length < 2)) return { ok: false, error: '세 주제에 모두 글을 적어 주세요' };
+  if (texts.some(t => Array.from(t).length < HOA_MIN_LEN)) return { ok: false, error: '세 질문에 모두 ' + HOA_MIN_LEN + '자 이상 적어 주세요' };
   const mine = hoaRows_('hoa_texts', b.date).filter(r => r.pid === b.pid);
   const add = [];
   texts.forEach((text, i) => {

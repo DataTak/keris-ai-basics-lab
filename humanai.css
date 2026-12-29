@@ -1,7 +1,8 @@
 main.narrow{max-width:640px}
 .topic{margin:0 0 18px}
 .topic label{display:block;font-weight:700;margin-bottom:6px}
-.topic .count{float:right;font-weight:400;color:var(--muted);font-size:13px}
+.topic .count{margin:4px 0 0;text-align:right;color:var(--warn);font-size:14px}
+.topic .count.ok{color:var(--ok)}
 #name{width:100%}
 textarea,#name{font-size:16px}
 .sheet{background:#fffdf7;border:1px solid #efe6cf;border-radius:var(--radius);padding:28px 24px;font-size:21px;line-height:1.7;min-height:150px;display:flex;align-items:center;word-break:keep-all;overflow-wrap:anywhere}

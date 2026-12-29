@@ -146,7 +146,7 @@ function drawStage() {
   if (!stage.list.length) return void ($('body').innerHTML = '<p class="muted">답을 제출한 선생님이 생기면 볼 수 있습니다.</p>');
   const s = S.items.find(x => x.id === stage.list[stage.at].id) || stage.list[stage.at];
   const h = Math.round((s.truth === 'H' ? s.n - s.wrong : s.wrong) / s.n * 100);
-  $('body').innerHTML = `<div class="stage"><p class="muted">${stage.at + 1} / ${stage.list.length} · ${esc(s.topic)}</p>
+  $('body').innerHTML = `<div class="stage"><p class="muted">${stage.at + 1} / ${stage.list.length} · ${esc(askOf(s.topic))}</p>
     <div class="sheet"><div>${esc(s.text)}</div></div>
     ${stage.open ? `<div class="answer"><span class="tag ${s.truth}" style="font-size:24px;padding:4px 18px">${s.truth === 'H' ? '사람 · ' + esc(s.name || '익명') : 'AI'}</span> ${s.n}명 중 ${s.wrong}명이 착각했습니다.</div>
       <div class="split">${h ? `<div class="H" style="width:${h}%">사람 ${h}%</div>` : ''}${h < 100 ? `<div class="A" style="width:${100 - h}%">AI ${100 - h}%</div>` : ''}</div>` : ''}

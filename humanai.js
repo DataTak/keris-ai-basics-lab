@@ -1,5 +1,10 @@
 // 「사람일까, AI일까?」 참여자·교수자 화면에서 함께 쓰는 함수
 const HOA_TOPICS = ['제일 좋아하는 음식', '스트레스받을 때 먹는 것', '주말 아침에 하는 일'];
+const HOA_ASK = ['제일 좋아하는 음식은 무엇이고, 왜 좋아하나요?', '스트레스받을 때 무엇을 먹나요? 먹고 나면 어떤가요?', '주말 아침에 주로 무엇을 하나요? 그렇게 하는 이유나 떠오르는 장면은 무엇인가요?'];
+const HOA_MIN = 20, HOA_MAX = 80;
+const askOf = topic => HOA_ASK[HOA_TOPICS.indexOf(topic)] || topic;
+// 서버와 같은 기준으로 글자 수를 센다 (그림 이모티콘과 겹친 공백은 빼고 계산)
+const hoaLen = s => Array.from(s.replace(/[\p{Extended_Pictographic}\u200b-\u200f\ufe0f\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}]/gu, '').replace(/\s+/g, ' ').replace(/^[\s=+\-@']+/, '').trim()).length;
 const WHO = { H: '사람', A: 'AI' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

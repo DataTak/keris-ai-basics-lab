@@ -62,26 +62,34 @@ function showWrite() {
   const t = me.texts || [];
   app.innerHTML = `
     <h1>사람일까, AI일까?</h1>
-    <p class="lead">세 주제에 짧은 글을 적어 주세요. 평소 말투 그대로 한두 문장이면 충분합니다.</p>
+    <p class="lead">평소 말하듯이 한두 문장으로 적어 주세요. 단어만 적지 말고 이유나 경험을 하나 넣어 주세요.</p>
     <div class="card">
       <div class="topic"><label for="name">이름</label>
         <input type="text" id="name" maxlength="20" autocomplete="off" value="${esc(me.name || '')}">
         <p class="small muted" style="margin:6px 0 0">활동 마지막에 글과 이름이 함께 공개됩니다. 원하지 않으면 별명을 적어 주세요.</p></div>
-      ${HOA_TOPICS.map((q, i) => `<div class="topic"><label for="t${i}">${q} <span class="count" id="c${i}"></span></label>
-        <textarea id="t${i}" rows="2" maxlength="60">${esc(t[i] || '')}</textarea></div>`).join('')}
-      <p class="small muted">60자까지 쓸 수 있으며, 그림 이모티콘은 저장되지 않습니다.</p>
+      ${HOA_ASK.map((q, i) => `<div class="topic"><label for="t${i}">${q}</label>
+        <textarea id="t${i}" rows="3" maxlength="${HOA_MAX}" aria-describedby="c${i}">${esc(t[i] || '')}</textarea><p class="count" id="c${i}"></p></div>`).join('')}
+      <p class="small muted">${HOA_MIN}자 이상 ${HOA_MAX}자 이하로 적어 주세요. 그림 이모티콘은 저장되지 않습니다.</p>
       <button class="btn primary" id="send">제출</button>
       <p class="small" id="msg" role="status"></p>
     </div>`;
   HOA_TOPICS.forEach((q, i) => {
-    const f = () => { $('c' + i).textContent = $('t' + i).value.length + '/60'; };
+    const f = () => { 
+      const n = hoaLen($('t' + i).value);
+      $('c' + i).textContent = n < HOA_MIN ? `${n}자 · ${HOA_MIN - n}자 더 적어 주세요` : `${n}자 / ${HOA_MAX}자`;
+      $('c' + i).classList.toggle('ok', n >= HOA_MIN);
+    };
     $('t' + i).addEventListener('input', f); f();
   });
   $('send').addEventListener('click', async () => {
     const texts = HOA_TOPICS.map((q, i) => $('t' + i).value.trim());
     const name = $('name').value.trim();
     if (!name) return void ($('msg').textContent = '이름을 적어 주세요.');
-    if (texts.some(x => x.length < 2)) return void ($('msg').textContent = '세 주제에 모두 글을 적어 주세요.');
+    const short = texts.findIndex(x => hoaLen(x) < HOA_MIN);
+    if (short >= 0) {
+      $('msg').textContent = `${short + 1}번째 답을 ${HOA_MIN}자 이상 적어 주세요. 이유나 경험을 덧붙이면 됩니다.`;
+      return void $('t' + short).focus();
+    }
     $('send').disabled = true;
     $('msg').textContent = '제출하고 있습니다… 한꺼번에 몰리면 1분 가까이 걸릴 수 있으니 화면을 닫지 말고 기다려 주세요.';
     try {
@@ -99,7 +107,7 @@ function showWritten() {
   app.innerHTML = `
     <h1>제출했습니다</h1>
     <p class="lead">${esc(me.name)} 선생님, 고맙습니다. 교수자가 게임을 시작하면 화면이 자동으로 바뀝니다.</p>
-    <div class="card">${me.texts.map((t, i) => `<div class="topic"><label>${HOA_TOPICS[i]}</label>${esc(t)}</div>`).join('')}
+    <div class="card">${me.texts.map((t, i) => `<div class="topic"><label>${HOA_ASK[i]}</label>${esc(t)}</div>`).join('')}
     <button class="btn" id="edit">글 고치기</button></div>`;
   $('edit').addEventListener('click', showWrite);
 }
@@ -126,7 +134,7 @@ async function showPlay(name) {
     const it = q.items[at], last = at === q.items.length - 1;
     app.innerHTML = `
       <div class="steps">${q.items.map((x, i) => `<i class="${i < ans.length ? 'done' : ''}"></i>`).join('')}</div>
-      <p class="muted" style="margin:0 0 8px">${at + 1} / ${q.items.length} · ${esc(it.topic)}</p>
+      <p class="muted" style="margin:0 0 8px">${at + 1} / ${q.items.length} · ${esc(askOf(it.topic))}</p>
       <div class="sheet"><div>${esc(it.text)}</div></div>
       <div class="choice"><button data-a="H" class="${ans[at] === 'H' ? 'on' : ''}">사람</button><button data-a="A" class="${ans[at] === 'A' ? 'on' : ''}">AI</button></div>
       <div class="row" style="margin-top:18px;justify-content:space-between">
