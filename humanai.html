@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사람일까, AI일까?</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="humanai.css">
+</head>
+<body>
+<header class="top">
+  <a class="home" href="index.html">인공지능의 이해 · 웹 실습</a>
+  <span class="crumb">› 사람일까, AI일까?</span>
+</header>
+<main class="narrow" id="app"><p class="muted">불러오는 중입니다…</p></main>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="humanai.js"></script>
+<script>
+const app = document.getElementById('app');
+const $ = id => document.getElementById(id);
+const KEY = 'hoa_' + trainingDate();
+const store = {
+  get(k) { try { return localStorage.getItem(KEY + k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(KEY + k, v); } catch (e) {} }
+};
+function newPid() {
+  const h = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+  return h.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+const pid = store.get('pid') || newPid();
+store.set('pid', pid);
+
+let seen = '';      // 화면에 반영한 단계와 회차
+let me = {};
+
+async function poll() {
+  try {
+    const s = await hoaCall({ action: 'hoaState' }, 2);
+    const now = s.phase + s.round;
+    if (now !== seen) {
+      // 모두가 같은 순간에 요청하지 않도록 조금씩 어긋나게 불러온다.
+      if (seen) await sleep(Math.random() * 2500);
+      me = await hoaCall({ action: 'hoaMe', pid });
+      await show();
+      seen = me.phase + me.round;
+    }
+  } catch (e) {
+    if (!seen) app.innerHTML = `<div class="note warn">${esc(e.message)}</div>`;
+  }
+  setTimeout(poll, 6000 + Math.random() * 3000);
+}
+
+function show() {
+  if (me.phase === 'write') return me.texts ? showWritten() : showWrite();
+  if (me.phase === 'play') return me.score == null ? showPlay() : showScore();
+  return showReveal();
+}
+
+/* 1. 글쓰기 */
+function showWrite() {
+  const t = me.texts || [];
+  app.innerHTML = `
+    <h1>사람일까, AI일까?</h1>
+    <p class="lead">세 주제에 짧은 글을 적어 주세요. 평소 말투 그대로 한두 문장이면 충분합니다.</p>
+    <div class="card">
+      <div class="topic"><label for="name">이름</label>
+        <input type="text" id="name" maxlength="20" autocomplete="off" value="${esc(me.name || '')}">
+        <p class="small muted" style="margin:6px 0 0">활동 마지막에 글과 이름이 함께 공개됩니다. 원하지 않으면 별명을 적어 주세요.</p></div>
+      ${HOA_TOPICS.map((q, i) => `<div class="topic"><label for="t${i}">${q} <span class="count" id="c${i}"></span></label>
+        <textarea id="t${i}" rows="2" maxlength="60">${esc(t[i] || '')}</textarea></div>`).join('')}
+      <p class="small muted">60자까지 쓸 수 있으며, 그림 이모티콘은 저장되지 않습니다.</p>
+      <button class="btn primary" id="send">제출</button>
+      <p class="small" id="msg" role="status"></p>
+    </div>`;
+  HOA_TOPICS.forEach((q, i) => {
+    const f = () => { $('c' + i).textContent = $('t' + i).value.length + '/60'; };
+    $('t' + i).addEventListener('input', f); f();
+  });
+  $('send').addEventListener('click', async () => {
+    const texts = HOA_TOPICS.map((q, i) => $('t' + i).value.trim());
+    const name = $('name').value.trim();
+    if (!name) return void ($('msg').textContent = '이름을 적어 주세요.');
+    if (texts.some(x => x.length < 2)) return void ($('msg').textContent = '세 주제에 모두 글을 적어 주세요.');
+    $('send').disabled = true;
+    $('msg').textContent = '제출하고 있습니다…';
+    try {
+      const r = await hoaCall({ action: 'hoaWrite', pid, name, texts });
+      me.name = r.name; me.texts = r.texts;
+      showWritten();
+    } catch (e) {
+      $('msg').textContent = e.message;
+      $('send').disabled = false;
+    }
+  });
+}
+
+function showWritten() {
+  app.innerHTML = `
+    <h1>제출했습니다</h1>
+    <p class="lead">${esc(me.name)} 선생님, 고맙습니다. 교수자가 게임을 시작하면 화면이 자동으로 바뀝니다.</p>
+    <div class="card">${me.texts.map((t, i) => `<div class="topic"><label>${HOA_TOPICS[i]}</label>${esc(t)}</div>`).join('')}
+    <button class="btn" id="edit">글 고치기</button></div>`;
+  $('edit').addEventListener('click', showWrite);
+}
+
+/* 2. 맞히기 */
+async function showPlay(name) {
+  const q = await hoaCall({ action: 'hoaQuiz', pid, name });
+  if (q.needName) {
+    app.innerHTML = `<h1>사람일까, AI일까?</h1><p class="lead">글쓰기는 끝났지만 문제는 풀 수 있습니다.</p>
+      <div class="card"><div class="topic"><label for="name">이름</label><input type="text" id="name" maxlength="20" autocomplete="off"></div>
+      <button class="btn primary" id="go">문제 풀기</button><p class="small" id="msg" role="status"></p></div>`;
+    $('go').addEventListener('click', async () => {
+      const n = $('name').value.trim();
+      if (!n) return void ($('msg').textContent = '이름을 적어 주세요.');
+      $('go').disabled = true;
+      try { await showPlay(n); } catch (e) { $('msg').textContent = e.message; $('go').disabled = false; }
+    });
+    return;
+  }
+  const key = 'ans' + me.round;
+  const ans = (store.get(key) || '').split('').slice(0, q.items.length);
+  let at = Math.min(ans.length, q.items.length - 1);
+  const draw = () => {
+    const it = q.items[at], last = at === q.items.length - 1;
+    app.innerHTML = `
+      <div class="steps">${q.items.map((x, i) => `<i class="${i < ans.length ? 'done' : ''}"></i>`).join('')}</div>
+      <p class="muted" style="margin:0 0 8px">${at + 1} / ${q.items.length} · ${esc(it.topic)}</p>
+      <div class="sheet"><div>${esc(it.text)}</div></div>
+      <div class="choice"><button data-a="H" class="${ans[at] === 'H' ? 'on' : ''}">사람</button><button data-a="A" class="${ans[at] === 'A' ? 'on' : ''}">AI</button></div>
+      <div class="row" style="margin-top:18px;justify-content:space-between">
+        <button class="btn" id="prev" ${at ? '' : 'disabled'}>이전 글</button>
+        ${last && ans.length === q.items.length ? '<button class="btn primary" id="done">답 제출</button>' : ''}</div>
+      <p class="small" id="msg" role="status"></p>`;
+    app.querySelectorAll('.choice button').forEach(b => b.addEventListener('click', () => {
+      ans[at] = b.dataset.a;
+      store.set(key, ans.join(''));
+      if (!last) at++;
+      draw();
+    }));
+    $('prev').addEventListener('click', () => { at--; draw(); });
+    if ($('done')) $('done').addEventListener('click', async () => {
+      $('done').disabled = true;
+      $('msg').textContent = '채점하고 있습니다…';
+      try {
+        me.score = (await hoaCall({ action: 'hoaAnswer', pid, answers: ans.join('') })).score;
+        showScore();
+      } catch (e) { $('msg').textContent = e.message; $('done').disabled = false; }
+    });
+  };
+  draw();
+}
+
+/* 3. 점수 */
+function showScore() {
+  app.innerHTML = `<div class="card center"><p class="muted">10문항 중 맞힌 문항</p><div class="big">${me.score}개</div>
+    <p>어떤 글을 틀렸는지는 교수자가 결과를 공개하면 볼 수 있습니다.</p></div>`;
+}
+
+/* 4. 결과 공개 */
+async function showReveal() {
+  const all = (await hoaCall({ action: 'hoaResults' })).items;
+  const d = me.detail;
+  app.innerHTML = `<h1>결과</h1>` + (d ? `
+    ${me.score == null ? '<div class="note warn">답을 제출하기 전에 문제 풀이가 끝났습니다.</div>' : `<div class="card center"><p class="muted">10문항 중 맞힌 문항</p><div class="big">${me.score}개</div>
+      <p>사람 글을 AI로 착각한 문항은 ${d.filter(s => s.truth === 'H' && s.mine === 'A').length}개, AI 글을 사람으로 착각한 문항은 ${d.filter(s => s.truth === 'A' && s.mine === 'H').length}개입니다.</p></div>`}
+    <h2 class="sec">내가 푼 문제</h2>${d.map(s => hoaItem(s, s.mine ? `<span class="tag ${s.mine === s.truth ? 'ok' : 'no'}">${s.mine === s.truth ? '맞힘' : '틀림'}</span>` : '')).join('')}` : '') +
+    `<h2 class="sec">많이 착각한 글</h2>${hoaFooledHtml(all, 3)}${hoaGalleryHtml(all)}`;
+}
+
+poll();
+</script>
+</body>
+</html>

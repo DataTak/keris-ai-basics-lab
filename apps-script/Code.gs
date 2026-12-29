@@ -2,6 +2,7 @@
  * KERIS 지식역량 기초 모듈1 웹 실습 저장용 API
  * - 5차시 다음 단어 고르기: 연수생의 단어 선택 저장/조회
  * - 4차시 고민 상담 챗봇: 챗봇 규칙 저장/갤러리 조회
+ * - 사람일까, AI일까?: HumanOrAi.gs 에서 처리
  * 웹앱 배포: 실행 계정 = 나, 액세스 = 모든 사용자
  */
 
@@ -67,6 +68,7 @@ function doGet(e) {
     const p = e.parameter || {};
     if (p.action === 'ping') return json_({ ok: true });
     if (!validDate_(p.date)) return json_({ ok: false, error: '날짜 형식 오류' });
+    if (/^hoa/.test(p.action || '')) return json_(hoaGet_(p)); // HumanOrAi.gs
     if (p.action === 'words') {
       const rows = rowsFor_(SHEET_WORDS, p.date).map(o => ({
         nickname: o.nickname, words: [o.w1, o.w2, o.w3, o.w4, o.w5, o.w6]
@@ -91,6 +93,7 @@ function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
     if (!validDate_(body.date)) return json_({ ok: false, error: '날짜 형식 오류' });
+    if (/^hoa/.test(body.action || '')) return json_(hoaPost_(body)); // HumanOrAi.gs (잠금은 안에서 처리)
     lock.waitLock(10000);
 
     if (body.action === 'submitWords') {

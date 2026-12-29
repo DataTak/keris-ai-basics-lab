@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>사람일까, AI일까? · 교수자</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="humanai.css">
+</head>
+<body>
+<header class="top">
+  <a class="home" href="index.html">인공지능의 이해 · 웹 실습</a>
+  <span class="crumb">› 사람일까, AI일까? · 교수자</span>
+  <span class="date" data-date></span>
+</header>
+<main id="app"></main>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="humanai.js"></script>
+<script>
+const app = document.getElementById('app');
+const $ = id => document.getElementById(id);
+const QUESTIONS = ['무엇을 보고 사람 글을 골랐나요?', '사람 글을 AI 글로 착각했다면 왜 그랬을까요?', "구별하지 못했다면, AI가 '생각했다'고 할 수 있을까요?"];
+const PHASE = { write: '1. 글쓰기', play: '2. 맞히기', reveal: '3. 결과 공개' };
+let pw = '', S = null, tab = 'progress', openTexts = false, stage = null, qAt = 0, timer = null, busy = false;
+try { pw = sessionStorage.getItem('hoa_pw') || ''; } catch (e) {}
+
+function login(msg = '') {
+  clearTimeout(timer);
+  app.innerHTML = `<div class="card" style="max-width:420px;margin:40px auto"><h2>교수자 화면</h2>
+    <form id="f" class="row"><input type="password" id="pw" aria-label="비밀번호" placeholder="비밀번호" style="flex:1"><button class="btn primary">들어가기</button></form>
+    <p class="small" role="status">${esc(msg)}</p></div>`;
+  $('f').addEventListener('submit', e => { e.preventDefault(); pw = $('pw').value.trim(); load(); });
+}
+
+async function load() {
+  clearTimeout(timer);
+  if (!busy) {
+    try {
+      const next = await hoaCall({ action: 'hoaAdmin', op: 'status', pw }, 3);
+      try { sessionStorage.setItem('hoa_pw', pw); } catch (e) {}
+      // 토의 중인 화면은 다시 그리지 않는다.
+      const redraw = !S || S.phase !== next.phase || tab === 'progress';
+      if (!busy) { S = next; if (redraw) draw(); }
+    } catch (e) {
+      if (e.auth || !S) return login(e.message);
+    }
+  }
+  timer = setTimeout(load, 6000);
+}
+
+async function op(name, extra = {}) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll('main .btn').forEach(b => { b.disabled = true; });
+  toast('처리하고 있습니다…');
+  try {
+    S = await hoaCall({ action: 'hoaAdmin', op: name, pw, ...extra });
+    stage = null;
+    toast('완료했습니다');
+  } catch (e) { toast(e.message); }
+  busy = false;
+  draw();
+}
+
+// 한 번 누르면 확인 문구로 바뀌고, 다시 눌러야 실행된다.
+function confirmBtn(id, sure, fn) {
+  const b = $(id);
+  if (!b) return;
+  const label = b.textContent;
+  b.addEventListener('click', () => {
+    if (b.dataset.armed) return fn();
+    b.dataset.armed = 1; b.textContent = sure;
+    clearTimeout(timer);
+    setTimeout(() => { if (b.isConnected && !busy) { delete b.dataset.armed; b.textContent = label; } }, 5000);
+    timer = setTimeout(load, 6000);
+  });
+}
+
+function draw() {
+  const tabs = S.phase === 'write' ? [] : [['progress', '진행 상황'], ['stage', '함께 맞혀 보기'], ['fooled', '많이 착각한 글'], ['all', '전체 글'], ['talk', '토의 질문']];
+  if (!tabs.length) tab = 'progress';
+  app.innerHTML = `<div class="row" style="margin-bottom:16px"><h1 style="margin:0">사람일까, AI일까?</h1><span class="pill">${PHASE[S.phase]}</span></div>
+    ${tabs.length ? `<div class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}<section id="body"></section>`;
+  app.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; draw(); }));
+  ({ progress: S.phase === 'write' ? drawWrite : drawPlay, stage: drawStage, talk: drawTalk,
+    fooled: () => { $('body').innerHTML = hoaFooledHtml(S.items, 5); },
+    all: () => { $('body').innerHTML = hoaGalleryHtml(S.items); } })[tab]();
+}
+
+function manage() {
+  return `<details class="card" style="margin-top:28px"><summary>활동 관리</summary><div class="row" style="margin-top:12px">
+    ${S.phase === 'write' ? '' : '<button class="btn" id="reset">글은 두고 글쓰기 단계로 되돌리기</button>'}
+    <button class="btn" id="wipe">오늘 글과 결과를 비우고 처음부터</button>
+    <button class="btn" id="names">저장된 이름 지우기</button></div></details>`;
+}
+function bindManage() {
+  confirmBtn('reset', '한 번 더 누르면 답안이 초기화됩니다', () => op('reset'));
+  confirmBtn('wipe', '한 번 더 누르면 모두 비워집니다', () => op('wipe'));
+  confirmBtn('names', '한 번 더 누르면 이름이 모두 익명이 됩니다', () => op('clearNames'));
+}
+
+function drawWrite() {
+  const url = new URL('humanai.html' + location.search, location.href).href;
+  const keep = document.querySelector('details[open] #wipe');
+  $('body').innerHTML = `
+    <div class="nums"><div class="card"><span class="muted">글을 제출한 선생님</span><b>${S.writers}명</b></div>
+      <div class="card" style="flex:3;text-align:left"><span class="muted">참여자 주소</span><div style="font-size:20px;font-weight:700;overflow-wrap:anywhere">${esc(url)}</div></div></div>
+    <div class="row" style="margin:20px 0"><button class="btn primary" id="start" ${S.writers < 4 ? 'disabled' : ''} style="font-size:20px;padding:14px 28px">게임 시작</button>
+      <span class="muted">${S.writers < 4 ? '4명 이상이 제출하면 시작할 수 있습니다.' : '시작하면 더는 글을 제출할 수 없습니다.'}</span></div>
+    <details class="card" id="texts" ${openTexts ? 'open' : ''}><summary>제출된 글 확인 (화면을 공유하지 않을 때 열어 주세요)</summary>
+      <p class="small muted">출제하기 어려운 글은 [제외]를 누르세요. 글쓴이 이름은 표시되지 않습니다.</p>
+      ${S.texts.map(t => `<div class="item ${t.excluded ? 'off' : ''}"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div><span class="small muted">${esc(t.topic)}</span><br><span class="txt">${esc(t.text)}</span></div>
+        <button class="btn" data-ex="${esc(t.id)}" data-on="${t.excluded ? '' : 1}">${t.excluded ? '되돌리기' : '제외'}</button></div></div>`).join('')}</details>${manage()}`;
+  if (keep) $('wipe').closest('details').open = true;
+  $('texts').addEventListener('toggle', () => { openTexts = $('texts').open; });
+  document.querySelectorAll('[data-ex]').forEach(b => b.addEventListener('click', () => op('exclude', { id: b.dataset.ex, on: !!b.dataset.on })));
+  confirmBtn('start', '한 번 더 누르면 시작합니다', () => { openTexts = false; op('start'); });
+  bindManage();
+}
+
+function drawPlay() {
+  const n = S.scores.length, left = S.total - n;
+  const avg = n ? S.scores.reduce((a, b) => a + b, 0) / n : 0;
+  const cnt = Array.from({ length: 11 }, (_, i) => S.scores.filter(s => s === i).length);
+  const max = Math.max(1, ...cnt);
+  const keep = document.querySelector('details[open] #wipe');
+  $('body').innerHTML = `
+    <div class="nums"><div class="card"><span class="muted">답을 제출한 선생님</span><b>${n} / ${S.total}명</b></div>
+      <div class="card"><span class="muted">평균 정답률</span><b>${n ? Math.round(avg * 10) + '%' : '-'}</b><span class="small muted">찍으면 평균 50%</span></div></div>
+    <div class="card" style="margin-top:16px"><h3>맞힌 개수별 인원</h3><div class="hist">${cnt.map((c, i) => `<div>${c ? c + '명' : ''}<i style="height:${c / max * 110}px"></i>${i}개</div>`).join('')}</div></div>
+    ${S.phase === 'play' ? `<div class="row" style="margin:20px 0"><button class="btn primary" id="reveal" ${n ? '' : 'disabled'} style="font-size:20px;padding:14px 28px">결과 공개</button>
+      <span class="muted">${left ? `아직 ${left}명이 제출하지 않았습니다. ` : ''}누르면 참여자 화면에 정답과 글쓴이 이름이 나타납니다.</span></div>` : ''}${manage()}`;
+  if (keep) $('wipe').closest('details').open = true;
+  confirmBtn('reveal', left ? `${left}명이 미제출입니다. 한 번 더 누르면 공개` : '한 번 더 누르면 공개합니다', () => op('reveal'));
+  bindManage();
+}
+
+function drawStage() {
+  if (!stage || !stage.list.length) {
+    // 공통 문항과 많이 착각한 글을 섞어, 화면만 보고는 정답을 알 수 없게 한다.
+    const ids = new Set([...S.common, ...hoaFooled(S.items, 'H', 3).map(s => s.id), ...hoaFooled(S.items, 'A', 3).map(s => s.id)]);
+    const list = S.items.filter(s => ids.has(s.id) && s.n).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    stage = { list, at: 0, open: false };
+  }
+  if (!stage.list.length) return void ($('body').innerHTML = '<p class="muted">답을 제출한 선생님이 생기면 볼 수 있습니다.</p>');
+  const s = S.items.find(x => x.id === stage.list[stage.at].id) || stage.list[stage.at];
+  const h = Math.round((s.truth === 'H' ? s.n - s.wrong : s.wrong) / s.n * 100);
+  $('body').innerHTML = `<div class="stage"><p class="muted">${stage.at + 1} / ${stage.list.length} · ${esc(s.topic)}</p>
+    <div class="sheet"><div>${esc(s.text)}</div></div>
+    ${stage.open ? `<div class="answer"><span class="tag ${s.truth}" style="font-size:24px;padding:4px 18px">${s.truth === 'H' ? '사람 · ' + esc(s.name || '익명') : 'AI'}</span> ${s.n}명 중 ${s.wrong}명이 착각했습니다.</div>
+      <div class="split">${h ? `<div class="H" style="width:${h}%">사람 ${h}%</div>` : ''}${h < 100 ? `<div class="A" style="width:${100 - h}%">AI ${100 - h}%</div>` : ''}</div>` : ''}
+    <div class="row" style="margin-top:20px"><button class="btn" id="prev" ${stage.at ? '' : 'disabled'}>이전 글</button>
+      ${stage.open ? '' : '<button class="btn primary" id="open">정답 보기</button>'}
+      <button class="btn" id="next" ${stage.at < stage.list.length - 1 ? '' : 'disabled'}>다음 글</button></div></div>`;
+  const go = d => { stage.at += d; stage.open = false; drawStage(); };
+  $('prev').addEventListener('click', () => go(-1));
+  $('next').addEventListener('click', () => go(1));
+  if ($('open')) $('open').addEventListener('click', () => { stage.open = true; drawStage(); });
+}
+
+function drawTalk() {
+  $('body').innerHTML = `<div class="card"><div class="question">${esc(QUESTIONS[qAt])}</div></div>
+    <div class="row" style="margin-top:16px"><button class="btn" id="prev" ${qAt ? '' : 'disabled'}>이전 질문</button><button class="btn" id="next" ${qAt < 2 ? '' : 'disabled'}>다음 질문</button></div>`;
+  $('prev').addEventListener('click', () => { qAt--; drawTalk(); });
+  $('next').addEventListener('click', () => { qAt++; drawTalk(); });
+}
+
+if (pw) load(); else login();
+</script>
+</body>
+</html>
