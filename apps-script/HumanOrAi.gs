@@ -4,7 +4,7 @@
  * - AI 글은 공개 저장소에 두지 않는다. 비공개 파일(AiTexts.gs)의 HOA_AI_TEXTS 를 setupHoa() 가 시트로 옮긴다.
  * - 처음 한 번 setupHoa 를 실행하면 시트와 교수자 비밀번호가 만들어진다.
  */
-const HOA_TOPICS = ['제일 좋아하는 음식', '스트레스받을 때 먹는 것', '주말 아침에 하는 일'];
+const HOA_TOPICS = ['제일 좋아하는 음식', '스트레스받을 때 하는 일', '주말 아침에 하는 일'];
 const HOA_MIN_LEN = 20;
 const HOA_MAX_LEN = 80;
 const HOA_QUESTIONS = 10;
@@ -33,14 +33,21 @@ function setupHoa() {
 }
 
 /**
- * AiTexts.gs 를 바꾼 뒤 한 번 실행한다. 새 글을 추가하고, 이전 글은 출제에서만 뺀다(use = N).
- * 이전 글을 지우지 않으므로 지난 연수의 결과 화면은 그대로 유지된다.
+ * AiTexts.gs 를 바꾼 뒤 한 번 실행한다. 새로 생긴 글만 추가하고, 목록에 없는 이전 글은 출제에서만 뺀다(use = N).
+ * 이전 글을 지우지 않으므로 지난 연수의 결과 화면은 그대로 유지된다. 목록에 그대로 있는 글의 use 값은 바꾸지 않는다.
  */
 function replaceAiTexts() {
   const sh = hoaSheet_('hoa_ai');
-  const old = sh.getLastRow() - 1;
-  if (old > 0) sh.getRange(2, HOA_HEAD.hoa_ai.indexOf('use') + 1, old, 1).setValues(Array(old).fill(['N']));
-  hoaAppend_(sh, HOA_AI_TEXTS.map((r, i) => ['a' + (old + i + 1), HOA_TOPICS[r[0]], r[1], 'Y']));
+  const key = (topic, text) => topic + '\n' + text;
+  const list = HOA_AI_TEXTS.map(r => [HOA_TOPICS[r[0]], r[1]]);
+  const wanted = new Set(list.map(r => key(r[0], r[1])));
+  const old = hoaRows_('hoa_ai');
+  const have = new Set(old.map(r => key(r.topic, r.text)));
+  if (old.length) {
+    sh.getRange(2, HOA_HEAD.hoa_ai.indexOf('use') + 1, old.length, 1)
+      .setValues(old.map(r => [wanted.has(key(r.topic, r.text)) ? r.use : 'N']));
+  }
+  hoaAppend_(sh, list.filter(r => !have.has(key(r[0], r[1]))).map((r, i) => ['a' + (old.length + i + 1), r[0], r[1], 'Y']));
   SpreadsheetApp.flush();
   const rows = hoaRows_('hoa_ai');
   Logger.log('출제할 글 ' + rows.filter(r => r.use === 'Y').length + '편, 제외한 이전 글 ' + rows.filter(r => r.use === 'N').length + '편');
@@ -390,7 +397,7 @@ function hoaAdminOp_(b) {
   }
   if (b.op === 'start') {
     if (state.phase !== 'write') return '';
-    const all = hoaRows_('hoa_texts', date);
+    const all = hoaRows_('hoa_texts', date).filter(t => HOA_TOPICS.includes(t.topic)); // 주제를 바꾸기 전의 글은 뺀다
     const texts = all.filter(t => t.excluded !== 'Y');
     if (new Set(texts.map(t => t.pid)).size < HOA_MIN_WRITERS) return HOA_MIN_WRITERS + '명 이상이 글을 제출해야 시작할 수 있습니다';
     const pool = hoaPool_(texts, hoaRows_('hoa_ai').filter(a => a.use === 'Y'));
@@ -442,7 +449,7 @@ function hoaAdminOp_(b) {
 
 function hoaStatus_(date) {
   const state = hoaState_(date);
-  const texts = hoaRows_('hoa_texts', date);
+  const texts = hoaRows_('hoa_texts', date).filter(t => HOA_TOPICS.includes(t.topic));
   const out = { ok: true, phase: state.phase, round: state.round, writers: new Set(texts.map(t => t.pid)).size };
   if (state.phase === 'write') {
     out.texts = texts.map(t => ({ id: t.id, topic: t.topic, text: t.text, excluded: t.excluded === 'Y' })); // 이름은 보내지 않는다
