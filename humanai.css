@@ -39,3 +39,4 @@ main h2.sec{margin-top:28px}
 .split .A{background:var(--purple);color:#fff}
 .question{font-size:38px;font-weight:700;line-height:1.5;text-align:center;padding:60px 20px;word-break:keep-all}
 @media (max-width:600px){main{padding:18px 16px 40px}.stage .sheet{font-size:24px;padding:24px}.question{font-size:26px;padding:30px 8px}}
+input[type=password]{font-family:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
