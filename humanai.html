@@ -83,7 +83,7 @@ function showWrite() {
     if (!name) return void ($('msg').textContent = '이름을 적어 주세요.');
     if (texts.some(x => x.length < 2)) return void ($('msg').textContent = '세 주제에 모두 글을 적어 주세요.');
     $('send').disabled = true;
-    $('msg').textContent = '제출하고 있습니다…';
+    $('msg').textContent = '제출하고 있습니다… 한꺼번에 몰리면 1분 가까이 걸릴 수 있으니 화면을 닫지 말고 기다려 주세요.';
     try {
       const r = await hoaCall({ action: 'hoaWrite', pid, name, texts });
       me.name = r.name; me.texts = r.texts;
@@ -142,7 +142,7 @@ async function showPlay(name) {
     $('prev').addEventListener('click', () => { at--; draw(); });
     if ($('done')) $('done').addEventListener('click', async () => {
       $('done').disabled = true;
-      $('msg').textContent = '채점하고 있습니다…';
+      $('msg').textContent = '채점하고 있습니다… 한꺼번에 몰리면 30초 넘게 걸릴 수 있습니다.';
       try {
         me.score = (await hoaCall({ action: 'hoaAnswer', pid, answers: ans.join('') })).score;
         showScore();
